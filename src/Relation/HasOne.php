@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cycle\ORM\Relation;
 
+use Cycle\ORM\Heap\Node;
 use Cycle\ORM\ORMInterface;
 use Cycle\ORM\Reference\ReferenceInterface;
 use Cycle\ORM\Relation\Traits\HasSomeTrait;
@@ -35,18 +36,17 @@ class HasOne extends AbstractRelation
         $original = $node->getRelation($this->getName());
         $tuple->state->setRelation($this->getName(), $related);
 
-        if ($original instanceof ReferenceInterface) {
-            if (!$load && $this->compareReferences($original, $related)) {
-                $original = $related instanceof ReferenceInterface ? $this->resolve($related, false) : $related;
-                if ($original === null) {
-                    // not found in heap
-                    $node->setRelation($this->getName(), $related);
-                    $tuple->state->setRelationStatus($this->getName(), RelationInterface::STATUS_RESOLVED);
-                    return;
-                }
-            } else {
-                $original = $this->resolve($original, true);
+        if ($original !== null && !$load && $this->isSameChild($original, $related, $node)) {
+            $original = $related instanceof ReferenceInterface ? $this->resolve($related, false) : $related;
+            if ($original === null) {
+                // not found in heap
+                $node->setRelation($this->getName(), $related);
+                $tuple->state->setRelationStatus($this->getName(), RelationInterface::STATUS_RESOLVED);
+                return;
             }
+            $node->setRelation($this->getName(), $original);
+        } elseif ($original instanceof ReferenceInterface) {
+            $original = $this->resolve($original, true);
             $node->setRelation($this->getName(), $original);
         }
 
@@ -91,5 +91,18 @@ class HasOne extends AbstractRelation
         $rTuple = $pool->offsetGet($related);
         $this->applyChanges($tuple, $rTuple);
         $rTuple->state->setRelationStatus($this->getTargetRelationName(), RelationInterface::STATUS_RESOLVED);
+    }
+
+    /**
+     * The node holds the child entity instead of its reference once the mapper resolved it from the heap: the
+     * child may have left the heap since, so the reference assigned is compared with the parent keys, not loaded.
+     */
+    private function isSameChild(mixed $original, mixed $related, Node $node): bool
+    {
+        if ($original instanceof ReferenceInterface) {
+            return $this->compareReferences($original, $related);
+        }
+
+        return $related instanceof ReferenceInterface && $related->getScope() === $this->getReferenceScope($node);
     }
 }
