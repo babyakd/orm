@@ -6,6 +6,7 @@ namespace Cycle\ORM\Relation;
 
 use Cycle\ORM\Heap\Node;
 use Cycle\ORM\ORMInterface;
+use Cycle\ORM\Reference\EmptyReference;
 use Cycle\ORM\Reference\ReferenceInterface;
 use Cycle\ORM\Relation\Traits\HasSomeTrait;
 use Cycle\ORM\Relation\Traits\ToOneTrait;
@@ -103,6 +104,13 @@ class HasOne extends AbstractRelation
             return $this->compareReferences($original, $related);
         }
 
-        return $related instanceof ReferenceInterface && $related->getScope() === $this->getReferenceScope($node);
+        // An empty reference has no scope to compare: it removes the child.
+        if (!$related instanceof ReferenceInterface || $related instanceof EmptyReference) {
+            return false;
+        }
+
+        $scope = $this->getReferenceScope($node);
+        // Loose: a driver may return the parent key as a string, as SQL Server does, unlike a reference built by hand.
+        return $scope !== null && $scope !== [] && $related->getScope() == $scope;
     }
 }
